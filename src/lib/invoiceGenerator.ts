@@ -89,13 +89,16 @@ export async function generateInvoicePDF(order: Order, customerName?: string) {
   doc.rect(0, 0, pageWidth, 32, 'F');
 
   doc.setTextColor(...white);
-  doc.setFontSize(20);
+  const headerName = storeProfile.storeName.toUpperCase();
+  const headerFontSize = headerName.length > 36 ? 10 : headerName.length > 22 ? 13 : 20;
+  doc.setFontSize(headerFontSize);
   doc.setFont('helvetica', 'bold');
-  doc.text(storeProfile.storeName.toUpperCase(), margin, 14);
+  const headerNameLines = doc.splitTextToSize(headerName, pageWidth - margin * 2 - 52);
+  doc.text(headerNameLines.slice(0, 2), margin, headerNameLines.length > 1 ? 11 : 14);
 
   doc.setFontSize(8);
   doc.setFont('helvetica', 'normal');
-  doc.text(storeProfile.tagline, margin, 21);
+  doc.text(storeProfile.tagline, margin, headerNameLines.length > 1 ? 23 : 21);
 
   // Invoice title — right side
   doc.setFontSize(13);
@@ -121,10 +124,11 @@ export async function generateInvoicePDF(order: Order, customerName?: string) {
   y += 5;
 
   doc.setTextColor(...darkText);
-  doc.setFontSize(10);
+  doc.setFontSize(9);
   doc.setFont('helvetica', 'bold');
-  doc.text(storeProfile.storeName, col1, y);
-  y += 5;
+  const storeNameLines = doc.splitTextToSize(storeProfile.storeName, pageWidth / 2 - margin - 5);
+  doc.text(storeNameLines, col1, y);
+  y += storeNameLines.length * 4.5 + 1;
 
   doc.setFontSize(8);
   doc.setFont('helvetica', 'normal');

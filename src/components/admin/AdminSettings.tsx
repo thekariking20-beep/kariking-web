@@ -26,6 +26,9 @@ export default function AdminSettings() {
   const [hasLegacyPlaceholder, setHasLegacyPlaceholder] = useState(false);
   const [showStoreRadar, setShowStoreRadar] = useState(false);
   const [capturingGps, setCapturingGps] = useState(false);
+  const [latDraft, setLatDraft] = useState<string>(String(STORE_CONFIG.lat));
+  const [lngDraft, setLngDraft] = useState<string>(String(STORE_CONFIG.lng));
+  const [radiusDraft, setRadiusDraft] = useState<string>(String(STORE_CONFIG.defaultMaxRadiusKm));
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<{ show: boolean, message: string, type: 'success' | 'error' }>({ show: false, message: '', type: 'success' });
@@ -71,10 +74,17 @@ export default function AdminSettings() {
       if (docSnap.exists()) {
         const raw = docSnap.data() as Partial<SystemSettings>;
         setHasLegacyPlaceholder(hasLegacyPlaceholderBusiness(raw));
-        setSettings(mergeSystemSettings(raw));
+        const merged = mergeSystemSettings(raw);
+        setSettings(merged);
+        setLatDraft(String(merged.business.storeLat ?? STORE_CONFIG.lat));
+        setLngDraft(String(merged.business.storeLng ?? STORE_CONFIG.lng));
+        setRadiusDraft(String(merged.delivery.maxRadiusKm));
       } else {
         await setDoc(docRef, DEFAULT_SYSTEM_SETTINGS);
         setSettings(DEFAULT_SYSTEM_SETTINGS);
+        setLatDraft(String(DEFAULT_SYSTEM_SETTINGS.business.storeLat ?? STORE_CONFIG.lat));
+        setLngDraft(String(DEFAULT_SYSTEM_SETTINGS.business.storeLng ?? STORE_CONFIG.lng));
+        setRadiusDraft(String(DEFAULT_SYSTEM_SETTINGS.delivery.maxRadiusKm));
         setHasLegacyPlaceholder(false);
       }
     } catch (err) {
@@ -100,10 +110,27 @@ export default function AdminSettings() {
       return;
     }
 
-    const lat = Number(settings.business.storeLat);
-    const lng = Number(settings.business.storeLng);
-    if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
+    const lat = Number(latDraft);
+    const lng = Number(lngDraft);
+    if (
+      !latDraft.trim() ||
+      !lngDraft.trim() ||
+      !Number.isFinite(lat) ||
+      lat === 0 ||
+      lat < -90 ||
+      lat > 90 ||
+      !Number.isFinite(lng) ||
+      lng === 0 ||
+      lng < -180 ||
+      lng > 180
+    ) {
       showToast('Please enter valid store latitude (-90..90) and longitude (-180..180).', 'error');
+      return;
+    }
+
+    const parsedRadius = Number(radiusDraft);
+    if (!radiusDraft.trim() || !Number.isFinite(parsedRadius) || parsedRadius < 0.5) {
+      showToast('Please enter a valid max delivery radius (at least 0.5 km).', 'error');
       return;
     }
 
@@ -127,7 +154,7 @@ export default function AdminSettings() {
       },
       delivery: {
         ...settings.delivery,
-        maxRadiusKm: Math.max(1, Number(settings.delivery.maxRadiusKm) || STORE_CONFIG.defaultMaxRadiusKm),
+        maxRadiusKm: Number(parsedRadius.toFixed(2)),
       },
       updatedAt: new Date().toISOString(),
     };
@@ -136,6 +163,9 @@ export default function AdminSettings() {
     try {
       await setDoc(doc(db, 'settings', 'system'), sanitizedSettings);
       setSettings(sanitizedSettings);
+      setLatDraft(String(sanitizedSettings.business.storeLat));
+      setLngDraft(String(sanitizedSettings.business.storeLng));
+      setRadiusDraft(String(sanitizedSettings.delivery.maxRadiusKm));
       try {
         localStorage.setItem('kk_system_settings_cache', JSON.stringify(sanitizedSettings));
       } catch { /* ignore storage quota */ }
@@ -155,29 +185,48 @@ export default function AdminSettings() {
       return;
     }
     setCapturingGps(true);
+
+    const onSuccess = (pos: GeolocationPosition) => {
+      const nextLat = Number(pos.coords.latitude.toFixed(5));
+      const nextLng = Number(pos.coords.longitude.toFixed(5));
+      setSettings((prev) => ({
+        ...prev,
+        business: {
+          ...prev.business,
+          storeLat: nextLat,
+          storeLng: nextLng,
+        },
+      }));
+      setLatDraft(String(nextLat));
+      setLngDraft(String(nextLng));
+      setCapturingGps(false);
+      showToast('Store GPS coordinates captured! Remember to click Save Changes.');
+    };
+
+    const onError = (err: GeolocationPositionError) => {
+      setCapturingGps(false);
+      showToast(
+        err.code === err.PERMISSION_DENIED
+          ? 'GPS permission denied. Use the Radar Picker or enter coordinates manually.'
+          : 'Unable to get GPS fix. Use the Radar Picker or enter coordinates.',
+        'error'
+      );
+    };
+
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setSettings((prev) => ({
-          ...prev,
-          business: {
-            ...prev.business,
-            storeLat: Number(pos.coords.latitude.toFixed(5)),
-            storeLng: Number(pos.coords.longitude.toFixed(5)),
-          },
-        }));
-        setCapturingGps(false);
-        showToast('Store GPS coordinates captured! Remember to click Save Changes.');
-      },
+      onSuccess,
       (err) => {
-        setCapturingGps(false);
-        showToast(
-          err.code === err.PERMISSION_DENIED
-            ? 'GPS permission denied. Use the Radar Picker or enter coordinates manually.'
-            : 'Unable to get GPS fix. Use the Radar Picker or enter coordinates.',
-          'error'
-        );
+        if (err.code === err.TIMEOUT || err.code === err.POSITION_UNAVAILABLE) {
+          navigator.geolocation.getCurrentPosition(
+            onSuccess,
+            onError,
+            { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
+          );
+          return;
+        }
+        onError(err);
       },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
     );
   };
 
@@ -459,12 +508,14 @@ export default function AdminSettings() {
                     </div>
                     <button
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
                         setSettings((prev) => ({
                           ...prev,
                           business: { ...DEFAULT_SYSTEM_SETTINGS.business },
-                        }))
-                      }
+                        }));
+                        setLatDraft(String(DEFAULT_SYSTEM_SETTINGS.business.storeLat ?? STORE_CONFIG.lat));
+                        setLngDraft(String(DEFAULT_SYSTEM_SETTINGS.business.storeLng ?? STORE_CONFIG.lng));
+                      }}
                       className="shrink-0 px-3 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5"
                     >
                       <RotateCcw className="w-3.5 h-3.5" /> Reset Defaults
@@ -542,6 +593,8 @@ export default function AdminSettings() {
                             ...prev,
                             business: { ...prev.business, storeLat: entry.lat, storeLng: entry.lng },
                           }));
+                          setLatDraft(String(entry.lat));
+                          setLngDraft(String(entry.lng));
                         }}
                         className="w-full px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-xs font-bold text-gray-700 outline-none"
                       >
@@ -558,11 +611,12 @@ export default function AdminSettings() {
                       <input
                         type="number"
                         step="0.0001"
-                        value={settings.business.storeLat ?? STORE_CONFIG.lat}
+                        value={latDraft}
                         onChange={(e) => {
+                          setLatDraft(e.target.value);
                           const val = parseFloat(e.target.value);
                           if (Number.isFinite(val)) {
-                            setSettings({ ...settings, business: { ...settings.business, storeLat: val } });
+                            setSettings((prev) => ({ ...prev, business: { ...prev.business, storeLat: val } }));
                           }
                         }}
                         className="w-full px-3 py-2.5 bg-white border border-gray-200 rounded-xl font-bold text-xs text-gray-900 outline-none"
@@ -573,11 +627,12 @@ export default function AdminSettings() {
                       <input
                         type="number"
                         step="0.0001"
-                        value={settings.business.storeLng ?? STORE_CONFIG.lng}
+                        value={lngDraft}
                         onChange={(e) => {
+                          setLngDraft(e.target.value);
                           const val = parseFloat(e.target.value);
                           if (Number.isFinite(val)) {
-                            setSettings({ ...settings, business: { ...settings.business, storeLng: val } });
+                            setSettings((prev) => ({ ...prev, business: { ...prev.business, storeLng: val } }));
                           }
                         }}
                         className="w-full px-3 py-2.5 bg-white border border-gray-200 rounded-xl font-bold text-xs text-gray-900 outline-none"
@@ -597,12 +652,14 @@ export default function AdminSettings() {
                       lat={settings.business.storeLat ?? STORE_CONFIG.lat}
                       lng={settings.business.storeLng ?? STORE_CONFIG.lng}
                       mode="admin"
-                      onChange={(newLat, newLng) =>
+                      onChange={(newLat, newLng) => {
                         setSettings((prev) => ({
                           ...prev,
                           business: { ...prev.business, storeLat: newLat, storeLng: newLng },
-                        }))
-                      }
+                        }));
+                        setLatDraft(String(newLat));
+                        setLngDraft(String(newLng));
+                      }}
                     />
                   )}
                 </div>
@@ -667,7 +724,20 @@ export default function AdminSettings() {
                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                     <div>
                       <label className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-2">Max Delivery Radius (km)</label>
-                      <input type="number" value={settings.delivery.maxRadiusKm} onChange={(e) => setSettings({...settings, delivery: {...settings.delivery, maxRadiusKm: Number(e.target.value)}})} className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:bg-white focus:ring-4 focus:ring-gray-900/10 focus:border-gray-900 transition-all font-black text-gray-900 outline-none" />
+                      <input
+                        type="number"
+                        min="0.5"
+                        step="0.5"
+                        value={radiusDraft}
+                        onChange={(e) => {
+                          setRadiusDraft(e.target.value);
+                          const val = parseFloat(e.target.value);
+                          if (Number.isFinite(val) && val > 0) {
+                            setSettings((prev) => ({ ...prev, delivery: { ...prev.delivery, maxRadiusKm: val } }));
+                          }
+                        }}
+                        className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:bg-white focus:ring-4 focus:ring-gray-900/10 focus:border-gray-900 transition-all font-black text-gray-900 outline-none"
+                      />
                     </div>
                     <div className="bg-gray-50 border border-gray-200 rounded-xl p-4 flex items-center justify-between gap-2">
                       <div>

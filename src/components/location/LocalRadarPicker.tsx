@@ -1,4 +1,4 @@
-import React, { useRef, useMemo } from 'react';
+import React, { useRef, useMemo, useId } from 'react';
 import { Crosshair, Store } from 'lucide-react';
 import { findNearestOfflineLocation } from '../../config/locationDataset';
 import { formatDistanceKm, getCompassDirection, haversineDistanceKm } from '../../lib/geo';
@@ -36,7 +36,7 @@ export default function LocalRadarPicker({
   storeLng,
   storeName = 'Kari King Store',
   maxRadiusKm = 15,
-  radiusKm = 10,
+  radiusKm,
   lat,
   lng,
   onChange,
@@ -45,6 +45,12 @@ export default function LocalRadarPicker({
   anchorLng,
 }: LocalRadarPickerProps) {
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const clipId = useId();
+
+  const activeRadiusKm =
+    typeof radiusKm === 'number' && Number.isFinite(radiusKm) && radiusKm > 0
+      ? radiusKm
+      : maxRadiusKm;
 
   const originLat = mode === 'admin' ? (anchorLat ?? storeLat) : storeLat;
   const originLng = mode === 'admin' ? (anchorLng ?? storeLng) : storeLng;
@@ -64,19 +70,28 @@ export default function LocalRadarPicker({
     [originLat, originLng, lat, lng]
   );
 
-  const nearestArea = useMemo(() => findNearestOfflineLocation(lat, lng), [lat, lng]);
+  const nearestArea = useMemo(
+    () => findNearestOfflineLocation(lat, lng, { lat: storeLat, lng: storeLng, name: storeName }),
+    [lat, lng, storeLat, storeLng, storeName]
+  );
 
-  // Scale radar dynamically so selected radius & pin stay visible inside the circle
+  // Scale radar dynamically so even 1 km zones remain clear and tappable
   const maxScaleKm = useMemo(() => {
-    const target = Math.max(radiusKm * 1.25, distanceKm * 1.2, maxRadiusKm * 1.1, 10);
+    const target = Math.max(activeRadiusKm * 1.4, distanceKm * 1.2, maxRadiusKm * 1.2, 1.5);
+    if (target <= 2) return 2;
+    if (target <= 3) return 3;
+    if (target <= 5) return 5;
     if (target <= 10) return 10;
     if (target <= 15) return 15;
     if (target <= 25) return 25;
     if (target <= 35) return 35;
     return Math.ceil(target / 10) * 10;
-  }, [radiusKm, distanceKm, maxRadiusKm]);
+  }, [activeRadiusKm, distanceKm, maxRadiusKm]);
 
   const ringSteps = useMemo(() => {
+    if (maxScaleKm <= 2) return [0.5, 1, 2];
+    if (maxScaleKm <= 3) return [1, 2, 3];
+    if (maxScaleKm <= 5) return [1, 2.5, 5];
     if (maxScaleKm <= 10) return [2, 5, 10];
     if (maxScaleKm <= 15) return [5, 10, 15];
     if (maxScaleKm <= 25) return [5, 10, 25];
@@ -114,8 +129,8 @@ export default function LocalRadarPicker({
     onChange(newLat, newLng);
   };
 
-  const radiusCirclePx = Math.min(MAX_PLOT_RADIUS_PX, (radiusKm / maxScaleKm) * MAX_PLOT_RADIUS_PX);
-  const inRadius = distanceKm <= radiusKm;
+  const radiusCirclePx = Math.min(MAX_PLOT_RADIUS_PX, (activeRadiusKm / maxScaleKm) * MAX_PLOT_RADIUS_PX);
+  const inRadius = distanceKm <= activeRadiusKm;
 
   return (
     <div className="bg-gray-50 border border-gray-200 rounded-2xl p-3.5 space-y-3">
@@ -140,6 +155,12 @@ export default function LocalRadarPicker({
             onClick={handleSvgClick}
             className="w-52 h-52 rounded-full bg-white border border-gray-200 shadow-inner cursor-crosshair select-none touch-none"
           >
+            <defs>
+              <clipPath id={clipId}>
+                <circle cx={CENTER_PX} cy={CENTER_PX} r={MAX_PLOT_RADIUS_PX + 10} />
+              </clipPath>
+            </defs>
+
             {/* Crosshair axes */}
             <line x1={CENTER_PX} y1={12} x2={CENTER_PX} y2={VIEWBOX_SIZE - 12} stroke="#f3f4f6" strokeWidth="1" />
             <line x1={12} y1={CENTER_PX} x2={VIEWBOX_SIZE - 12} y2={CENTER_PX} stroke="#f3f4f6" strokeWidth="1" />
@@ -177,14 +198,25 @@ export default function LocalRadarPicker({
               );
             })}
 
-            {/* Selected Radius Ring (customer mode) */}
-            {mode === 'customer' && (
+            {/* Selected Radius Ring */}
+            {mode === 'customer' ? (
               <circle
                 cx={CENTER_PX}
                 cy={CENTER_PX}
                 r={radiusCirclePx}
                 fill={inRadius ? 'rgba(22, 163, 74, 0.08)' : 'rgba(220, 38, 38, 0.06)'}
                 stroke={inRadius ? '#16a34a' : '#dc2626'}
+                strokeWidth="1.5"
+                strokeDasharray="4 2"
+              />
+            ) : (
+              <circle
+                cx={pinPos.x}
+                cy={pinPos.y}
+                r={(maxRadiusKm / maxScaleKm) * MAX_PLOT_RADIUS_PX}
+                clipPath={`url(#${clipId})`}
+                fill="rgba(37, 99, 235, 0.06)"
+                stroke="#2563eb"
                 strokeWidth="1.5"
                 strokeDasharray="4 2"
               />

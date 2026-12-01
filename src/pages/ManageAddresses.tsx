@@ -83,7 +83,7 @@ export default function ManageAddresses() {
                     <p className="text-sm text-gray-700 font-medium leading-snug">{addr.street}</p>
                     <p className="text-sm text-gray-500 leading-snug">{addr.city} - {addr.pincode}</p>
                     {(() => {
-                      const coords = resolveAddressCoordinates(addr);
+                      const coords = resolveAddressCoordinates(addr, storeLocation);
                       if (!coords) {
                         return null;
                       }

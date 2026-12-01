@@ -6,21 +6,22 @@
  */
 export const STORE_CONFIG = {
   id: 'primary-store',
-  name: 'Kari King',
+  name: 'THE KARIKING PREMIUM MEAT SHOP (Krishnagiri Town)',
+  shortName: 'THE KARIKING PREMIUM MEAT SHOP',
   tagline: 'Premium Fresh Meat Delivery',
-  address: 'Chinnabatakanapalli',
-  area: 'Soolagiri TK',
+  address: 'Shop No 14, Adhiyamaan Nagar',
+  area: 'Rayakottai Rd, Wahab Nagar, Kathujuganapalli',
   city: 'Krishnagiri',
   state: 'Tamil Nadu',
-  pincode: '635119',
+  pincode: '635002',
   phone: '+91 94427 35406 / 63808 86374',
   email: 'thekariking20@gmail.com',
   website: 'www.kariking.in',
   gst: '', // Add GST number when available, e.g. '33AABCK1234F1ZP'
-  // Approximate coordinates for Chinnabatakanapalli, Soolagiri TK (635119).
-  // Admin can fine-tune exact coordinates anytime in Admin Settings via GPS or Radar Picker.
-  lat: 12.6695,
-  lng: 78.0215,
+  // Approximate coordinates for Shop No 14, Adhiyamaan Nagar, Rayakottai Rd, Wahab Nagar, Kathujuganapalli (Krishnagiri 635002).
+  // Admin can fine-tune exact storefront coordinates anytime in Admin Settings via GPS or Radar Picker.
+  lat: 12.5287,
+  lng: 78.2055,
   defaultMaxRadiusKm: 15,
   defaultDeliveryFee: 40,
   defaultFreeDeliveryThreshold: 1000,

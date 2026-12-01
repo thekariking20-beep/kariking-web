@@ -20,9 +20,11 @@ import { useAuth } from '../../context/AuthContext';
 import { resolveAddressCoordinates, useAddress } from '../../context/AddressContext';
 import {
   findNearestOfflineLocation,
+  getLocationsForStore,
   resolveOfflineCoordinates,
   searchOfflineLocations,
 } from '../../config/locationDataset';
+import { STORE_CONFIG } from '../../config/storeConfig';
 import { haversineDistanceKm } from '../../lib/geo';
 import { OfflineLocationEntry, PointingLocationSource } from '../../types';
 import { cn } from '../../lib/utils';
@@ -141,9 +143,10 @@ export default function LocationPickerModal({
       setDraftLng(activeCenter.lng);
       setDraftSource(activeCenter.source);
     } else {
-      setDraftLabel('Chinnabatakanapalli (Store Area)');
-      setDraftCity('Krishnagiri');
-      setDraftPincode('635119');
+      const storePreset = getLocationsForStore(storeLocation)[0];
+      setDraftLabel(storePreset ? storePreset.name : storeLocation.name);
+      setDraftCity(storePreset?.city || STORE_CONFIG.city);
+      setDraftPincode(storePreset?.pincode || STORE_CONFIG.pincode);
       setDraftLat(storeLocation.lat);
       setDraftLng(storeLocation.lng);
       setDraftSource('preset');
@@ -161,10 +164,14 @@ export default function LocationPickerModal({
     setTouched({});
     setSaveSuccess(false);
     setSaveError('');
-  }, [isOpen, initialTab, onSave, activeCenter, storeLocation.lat, storeLocation.lng]);
+  }, [isOpen, initialTab, onSave, activeCenter, storeLocation]);
 
   // ─── Derived values ───────────────────────────────────────────────────────
-  const searchResults = useMemo(() => searchOfflineLocations(areaSearch), [areaSearch]);
+  const allStoreLocations = useMemo(() => getLocationsForStore(storeLocation), [storeLocation]);
+  const searchResults = useMemo(
+    () => searchOfflineLocations(areaSearch, storeLocation),
+    [areaSearch, storeLocation]
+  );
 
   const draftDistanceKm = useMemo(
     () => haversineDistanceKm(draftLat, draftLng, storeLocation.lat, storeLocation.lng),
@@ -185,7 +192,7 @@ export default function LocationPickerModal({
         matchLabel: addrSource === 'gps' ? 'GPS pin' : addrSource === 'pin' ? 'Radar pin' : 'Selected area',
       };
     }
-    const resolved = resolveOfflineCoordinates({ street, city, pincode });
+    const resolved = resolveOfflineCoordinates({ street, city, pincode }, storeLocation);
     if (resolved) {
       return {
         lat: resolved.lat,
@@ -194,7 +201,7 @@ export default function LocationPickerModal({
       };
     }
     return null;
-  }, [addrLat, addrLng, addrSource, street, city, pincode]);
+  }, [addrLat, addrLng, addrSource, street, city, pincode, storeLocation]);
 
   // ─── Handlers: Pointing Location Tab ──────────────────────────────────────
 
@@ -220,44 +227,58 @@ export default function LocationPickerModal({
     setGpsLoading(true);
     setGpsMessage(null);
 
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const lat = Number(pos.coords.latitude.toFixed(5));
-        const lng = Number(pos.coords.longitude.toFixed(5));
-        const nearest = findNearestOfflineLocation(lat, lng);
+    const applyPosition = (pos: GeolocationPosition) => {
+      const lat = Number(pos.coords.latitude.toFixed(5));
+      const lng = Number(pos.coords.longitude.toFixed(5));
+      const nearest = findNearestOfflineLocation(lat, lng, storeLocation);
 
-        setDraftLat(lat);
-        setDraftLng(lng);
-        setDraftSource('gps');
-        setDraftCity(nearest.entry.city);
-        setDraftPincode(nearest.entry.pincode);
-        setDraftLabel(
-          nearest.distanceKm <= 2
-            ? `${nearest.entry.name.split('(')[0].trim()} (GPS)`
-            : `Near ${nearest.entry.name.split('(')[0].trim()}`
-        );
-        setGpsMessage({
-          type: 'info',
-          text: `GPS locked (±${Math.round(pos.coords.accuracy)}m) near ${nearest.entry.name.split('(')[0].trim()}.`,
-        });
-        setGpsLoading(false);
-      },
+      setDraftLat(lat);
+      setDraftLng(lng);
+      setDraftSource('gps');
+      setDraftCity(nearest.entry.city);
+      setDraftPincode(nearest.entry.pincode);
+      setDraftLabel(
+        nearest.distanceKm <= 2
+          ? `${nearest.entry.name.split('(')[0].trim()} (GPS)`
+          : `Near ${nearest.entry.name.split('(')[0].trim()}`
+      );
+      setGpsMessage({
+        type: 'info',
+        text: `GPS locked (±${Math.round(pos.coords.accuracy)}m) near ${nearest.entry.name.split('(')[0].trim()}.`,
+      });
+      setGpsLoading(false);
+    };
+
+    const showGpsError = (err: GeolocationPositionError) => {
+      setGpsLoading(false);
+      const msg =
+        err.code === err.PERMISSION_DENIED
+          ? 'Location permission was denied. Pick an area below or drop a pin on the Radar.'
+          : err.code === err.TIMEOUT
+            ? 'GPS timed out. Pick an area below or use the Radar picker.'
+            : 'Unable to detect GPS coordinates right now. Pick an area below or use the Radar picker.';
+      setGpsMessage({ type: 'error', text: msg });
+    };
+
+    navigator.geolocation.getCurrentPosition(
+      applyPosition,
       (err) => {
-        setGpsLoading(false);
-        const msg =
-          err.code === err.PERMISSION_DENIED
-            ? 'Location permission was denied. Pick an area below or drop a pin on the Radar.'
-            : err.code === err.TIMEOUT
-              ? 'GPS timed out. Pick an area below or use the Radar picker.'
-              : 'Unable to detect GPS coordinates right now. Pick an area below or use the Radar picker.';
-        setGpsMessage({ type: 'error', text: msg });
+        if (err.code === err.TIMEOUT || err.code === err.POSITION_UNAVAILABLE) {
+          navigator.geolocation.getCurrentPosition(
+            applyPosition,
+            showGpsError,
+            { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
+          );
+          return;
+        }
+        showGpsError(err);
       },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
     );
   };
 
   const handleRadarChange = (newLat: number, newLng: number) => {
-    const nearest = findNearestOfflineLocation(newLat, newLng);
+    const nearest = findNearestOfflineLocation(newLat, newLng, storeLocation);
     setDraftLat(newLat);
     setDraftLng(newLng);
     setDraftSource('pin');
@@ -512,7 +533,7 @@ export default function LocationPickerModal({
                       </label>
                       <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
                         {addresses.map((addr) => {
-                          const resolved = resolveAddressCoordinates(addr);
+                          const resolved = resolveAddressCoordinates(addr, storeLocation);
                           const dist = resolved
                             ? haversineDistanceKm(resolved.lat, resolved.lng, storeLocation.lat, storeLocation.lng)
                             : null;
@@ -576,14 +597,19 @@ export default function LocationPickerModal({
 
                   {/* Offline Searchable Area / Pincode List */}
                   <div>
-                    <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-2 block">
-                      Search Area, Town or Pincode (Offline)
-                    </label>
+                    <div className="flex items-center justify-between mb-2">
+                      <label className="text-[10px] font-black uppercase tracking-widest text-gray-400">
+                        Search Area, Town or Pincode (Offline)
+                      </label>
+                      <span className="text-[10px] font-bold text-gray-500">
+                        Zone: {storeLocation.maxRadiusKm} km
+                      </span>
+                    </div>
                     <div className="relative mb-2.5">
                       <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
                         type="text"
-                        placeholder="e.g. Soolagiri, 635119, Hosur, Rayakottai..."
+                        placeholder="e.g. Adhiyamaan Nagar, 635002, Wahab Nagar, Bargur..."
                         value={areaSearch}
                         onChange={(e) => setAreaSearch(e.target.value)}
                         className="w-full pl-10 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 outline-none focus:bg-white focus:border-[#8B0000]"
@@ -592,9 +618,34 @@ export default function LocationPickerModal({
 
                     <div className="max-h-44 overflow-y-auto border border-gray-100 rounded-2xl divide-y divide-gray-100 bg-white">
                       {searchResults.length === 0 ? (
-                        <p className="p-4 text-xs text-gray-500 text-center font-medium">
-                          No preset area matched. Open &ldquo;Radar &amp; Coords&rdquo; above or switch to &ldquo;Save Address&rdquo;.
-                        </p>
+                        <div className="p-4 text-center space-y-2.5">
+                          <p className="text-xs text-gray-500 font-medium">
+                            No preset area matched &ldquo;{areaSearch}&rdquo;. Use GPS, drop a Radar pin, or enter your address directly.
+                          </p>
+                          <div className="flex flex-wrap items-center justify-center gap-2">
+                            <button
+                              type="button"
+                              onClick={handleUseCurrentLocation}
+                              className="px-2.5 py-1.5 rounded-lg bg-red-50 text-[#8B0000] text-[10px] font-black uppercase tracking-wider"
+                            >
+                              Use GPS
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setShowRadar(true)}
+                              className="px-2.5 py-1.5 rounded-lg bg-gray-100 text-gray-800 text-[10px] font-black uppercase tracking-wider"
+                            >
+                              Radar Pin
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleSwitchToSaveAddress}
+                              className="px-2.5 py-1.5 rounded-lg bg-gray-100 text-gray-800 text-[10px] font-black uppercase tracking-wider"
+                            >
+                              Enter Address
+                            </button>
+                          </div>
+                        </div>
                       ) : (
                         searchResults.map((entry) => {
                           const dist = haversineDistanceKm(
@@ -701,7 +752,7 @@ export default function LocationPickerModal({
                     <select
                       value=""
                       onChange={(e) => {
-                        const chosen = searchOfflineLocations('').find((l) => l.id === e.target.value);
+                        const chosen = allStoreLocations.find((l) => l.id === e.target.value);
                         if (!chosen) return;
                         setStreet(chosen.area);
                         setCity(chosen.city);
@@ -713,7 +764,7 @@ export default function LocationPickerModal({
                       className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-gray-700 outline-none focus:border-red-600"
                     >
                       <option value="">Choose nearby area/town to prefill...</option>
-                      {searchOfflineLocations('').map((loc) => (
+                      {allStoreLocations.map((loc) => (
                         <option key={loc.id} value={loc.id}>
                           {loc.name} — {loc.pincode}
                         </option>
@@ -731,7 +782,7 @@ export default function LocationPickerModal({
                       <input
                         type="text"
                         required
-                        placeholder="e.g. Chinnabatakanapalli, Soolagiri TK"
+                        placeholder="e.g. Adhiyamaan Nagar, Rayakottai Rd, Wahab Nagar"
                         value={street}
                         onChange={(e) => {
                           setStreet(e.target.value);
@@ -802,7 +853,7 @@ export default function LocationPickerModal({
                           type="text"
                           inputMode="numeric"
                           required
-                          placeholder="e.g. 635119"
+                          placeholder="e.g. 635002"
                           maxLength={6}
                           value={pincode}
                           onChange={(e) => {

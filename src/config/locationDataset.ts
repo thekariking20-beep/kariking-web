@@ -1,6 +1,14 @@
 import { OfflineLocationEntry } from '../types';
 import { haversineDistanceKm } from '../lib/geo';
 
+export interface StoreAnchor {
+  lat: number;
+  lng: number;
+  name?: string;
+  address?: string;
+  hasConfiguredCoordinates?: boolean;
+}
+
 /**
  * Self-contained offline lookup dataset of areas, towns, and pincodes
  * around Kari King's service region (zero external APIs or geocoding keys).
@@ -11,15 +19,124 @@ import { haversineDistanceKm } from '../lib/geo';
  */
 export const OFFLINE_LOCATIONS: OfflineLocationEntry[] = [
   {
+    id: 'adhiyamaan-nagar-635002',
+    name: 'THE KARIKING PREMIUM MEAT SHOP (Krishnagiri Town)',
+    area: 'Shop No 14, Adhiyamaan Nagar, Rayakottai Rd, Wahab Nagar, Kathujuganapalli',
+    city: 'Krishnagiri',
+    pincode: '635002',
+    state: 'Tamil Nadu',
+    lat: 12.5287,
+    lng: 78.2055,
+    aliases: [
+      'adhiyamaan nagar',
+      'adhiyaman nagar',
+      'adhiyamaan',
+      'adhiyaman',
+      'wahab nagar',
+      'rayakottai road',
+      'rayakottai rd',
+      'shop no 14',
+      'mrf tyre showroom',
+      '1/149-14',
+      'the kariking premium meat shop',
+      'kariking',
+      'kari king',
+    ],
+  },
+  {
+    id: 'kattiganapalli-635002',
+    name: 'Kathujuganapalli / Kattiganapalli',
+    area: 'Kathujuganapalli, Krishnagiri',
+    city: 'Krishnagiri',
+    pincode: '635002',
+    state: 'Tamil Nadu',
+    lat: 12.5278,
+    lng: 78.2054,
+    aliases: ['kathujuganapalli', 'kattiganapalli'],
+  },
+  {
+    id: 'tnhb-635001',
+    name: 'TNHB / Rayakottai Rd East',
+    area: 'TNHB Phase, Rayakottai Rd, Krishnagiri',
+    city: 'Krishnagiri',
+    pincode: '635001',
+    state: 'Tamil Nadu',
+    lat: 12.5260,
+    lng: 78.2152,
+    aliases: ['tnhb', 'tnhb phase'],
+  },
+  {
+    id: 'cooperative-colony-635001',
+    name: 'Co-operative Colony',
+    area: 'Co-operative Colony, Krishnagiri',
+    city: 'Krishnagiri',
+    pincode: '635001',
+    state: 'Tamil Nadu',
+    lat: 12.5239,
+    lng: 78.2141,
+    aliases: ['co-operative colony', 'cooperative colony', 'coop colony'],
+  },
+  {
+    id: 'oldpet-635001',
+    name: 'Oldpet / GH Hospital',
+    area: 'Oldpet, Krishnagiri',
+    city: 'Krishnagiri',
+    pincode: '635001',
+    state: 'Tamil Nadu',
+    lat: 12.5190,
+    lng: 78.2130,
+    aliases: ['oldpet', 'old pet', 'gh hospital'],
+  },
+  {
+    id: 'krishnagiri-635001',
+    name: 'Krishnagiri Town (New Bus Stand)',
+    area: 'Krishnagiri New Bus Stand',
+    city: 'Krishnagiri',
+    pincode: '635001',
+    state: 'Tamil Nadu',
+    lat: 12.5186,
+    lng: 78.2137,
+    aliases: ['krishnagiri', 'krishnagiri town', 'new bus stand'],
+  },
+  {
+    id: 'londonpet-635002',
+    name: 'Londonpet',
+    area: 'Londonpet, Krishnagiri',
+    city: 'Krishnagiri',
+    pincode: '635002',
+    state: 'Tamil Nadu',
+    lat: 12.5180,
+    lng: 78.2250,
+    aliases: ['londonpet', 'londenpet'],
+  },
+  {
+    id: 'venkatapuram-635001',
+    name: 'Venkatapuram',
+    area: 'Venkatapuram, Krishnagiri',
+    city: 'Krishnagiri',
+    pincode: '635001',
+    state: 'Tamil Nadu',
+    lat: 12.5329,
+    lng: 78.1948,
+    aliases: ['venkatapuram'],
+  },
+  {
     id: 'chinnabatakanapalli-635119',
-    name: 'Chinnabatakanapalli (Store Area)',
+    name: 'Chinnabatakanapalli',
     area: 'Chinnabatakanapalli, Soolagiri TK',
     city: 'Krishnagiri',
     pincode: '635119',
     state: 'Tamil Nadu',
     lat: 12.6695,
     lng: 78.0215,
-    aliases: ['chinnabatakanapalli', 'chinna batanapalli', 'kariking', 'store'],
+    aliases: [
+      'chinnabatakanapalli',
+      'chinnabattanapalli',
+      'chinna batanapalli',
+      'chinnabattaganapalli',
+      'batakanapalli',
+      'battanapalli',
+    ],
   },
   {
     id: 'soolagiri-635117',
@@ -30,7 +147,7 @@ export const OFFLINE_LOCATIONS: OfflineLocationEntry[] = [
     state: 'Tamil Nadu',
     lat: 12.6650,
     lng: 78.0120,
-    aliases: ['soolagiri', 'shoolagiri', 'sulagiri'],
+    aliases: ['soolagiri', 'shoolagiri', 'sulagiri', 'soolagiri tk', 'shoolagiri tk', 'soolagiri bus stand'],
   },
   {
     id: 'koneripalli-635117',
@@ -209,17 +326,6 @@ export const OFFLINE_LOCATIONS: OfflineLocationEntry[] = [
     aliases: ['denkanikottai', 'thenkanikottai'],
   },
   {
-    id: 'krishnagiri-635001',
-    name: 'Krishnagiri Town',
-    area: 'Krishnagiri New Bus Stand',
-    city: 'Krishnagiri',
-    pincode: '635001',
-    state: 'Tamil Nadu',
-    lat: 12.5186,
-    lng: 78.2137,
-    aliases: ['krishnagiri', 'krishnagiri town'],
-  },
-  {
     id: 'kaveripattinam-635112',
     name: 'Kaveripattinam',
     area: 'Kaveripattinam Town',
@@ -243,14 +349,131 @@ export const OFFLINE_LOCATIONS: OfflineLocationEntry[] = [
   },
 ];
 
+function extractPincode(text?: string): string {
+  const match = (text || '').match(/\b(\d{6})\b/);
+  return match ? match[1] : '';
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function getEntryTokens(entry: OfflineLocationEntry): string[] {
+  const baseName = entry.name.split('(')[0].trim().toLowerCase();
+  return Array.from(new Set([baseName, ...(entry.aliases || []).map((a) => a.toLowerCase())]))
+    .filter((t) => t.length >= 4)
+    .sort((a, b) => b.length - a.length);
+}
+
+/**
+ * True when `token` appears in `text` as a standalone locality word/phrase
+ * rather than only as the prefix of a highway/road name (e.g. "Hosur Main Road").
+ */
+function matchesLocalityInStreet(street: string, entry: OfflineLocationEntry): boolean {
+  const tokens = getEntryTokens(entry);
+  for (const token of tokens) {
+    const escaped = escapeRegex(token);
+    const wordRe = new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, 'i');
+    if (!wordRe.test(street)) continue;
+
+    // If token is a major town/district name only used as a road name (e.g. "Krishnagiri Main Road", "Hosur Road"),
+    // check whether it also appears without a road suffix.
+    const withoutRoadRefs = street.replace(
+      new RegExp(`(?:^|[^a-z0-9])${escaped}\\s+(?:main\\s+)?(?:road|rd|highway|nh|bypass|cross|street|st|lane|avenue)(?:$|[^a-z0-9])`, 'gi'),
+      ' '
+    );
+    if (wordRe.test(withoutRoadRefs)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Return the offline location dataset synchronized with the Admin's live store coordinates
+ * and sorted from nearest to farthest from the store.
+ */
+export function getLocationsForStore(store?: StoreAnchor | null): OfflineLocationEntry[] {
+  if (!store || !Number.isFinite(store.lat) || !Number.isFinite(store.lng)) {
+    return OFFLINE_LOCATIONS;
+  }
+
+  const addrLower = (store.address || '').toLowerCase();
+  const isPrimaryRegion =
+    !addrLower ||
+    addrLower.includes('adhiyamaan') ||
+    addrLower.includes('adhiyaman') ||
+    addrLower.includes('wahab nagar') ||
+    addrLower.includes('kathujuganapalli') ||
+    addrLower.includes('kattiganapalli') ||
+    addrLower.includes('rayakottai') ||
+    addrLower.includes('635002') ||
+    addrLower.includes('kariking');
+
+  const storeNameLower = (store.name || '').trim().toLowerCase();
+  const isDistinctStoreName =
+    storeNameLower.length >= 4 &&
+    !['krishnagiri', 'soolagiri', 'hosur', 'tamil nadu'].includes(storeNameLower);
+
+  let entries = OFFLINE_LOCATIONS.map((entry) => {
+    if (entry.id === 'adhiyamaan-nagar-635002' && isPrimaryRegion) {
+      return {
+        ...entry,
+        ...(store.name ? { name: store.name } : {}),
+        ...(store.address ? { area: store.address } : {}),
+        lat: store.lat,
+        lng: store.lng,
+        aliases: Array.from(
+          new Set([
+            ...(entry.aliases || []),
+            ...(isDistinctStoreName ? [storeNameLower] : []),
+          ])
+        ),
+      };
+    }
+    return entry;
+  });
+
+  if (!isPrimaryRegion) {
+    const storeEntry: OfflineLocationEntry = {
+      id: 'store-primary-location',
+      name: store.name || 'THE KARIKING PREMIUM MEAT SHOP (Krishnagiri Town)',
+      area: store.address || 'Primary Store Location',
+      city: 'Krishnagiri',
+      pincode: extractPincode(store.address) || '635002',
+      state: 'Tamil Nadu',
+      lat: store.lat,
+      lng: store.lng,
+      aliases: Array.from(
+        new Set([
+          'kariking',
+          'kari king',
+          ...(isDistinctStoreName ? [storeNameLower] : []),
+        ])
+      ),
+    };
+    entries = [storeEntry, ...entries];
+  }
+
+  return [...entries].sort((a, b) => {
+    const distA = haversineDistanceKm(a.lat, a.lng, store.lat, store.lng);
+    const distB = haversineDistanceKm(b.lat, b.lng, store.lat, store.lng);
+    return distA - distB;
+  });
+}
+
 /**
  * Filter local dataset by name, area, city, alias, or pincode prefix.
  */
-export function searchOfflineLocations(query: string): OfflineLocationEntry[] {
+export function searchOfflineLocations(
+  query: string,
+  store?: StoreAnchor | null
+): OfflineLocationEntry[] {
+  const locations = getLocationsForStore(store);
   const q = query.trim().toLowerCase();
-  if (!q) return OFFLINE_LOCATIONS;
+  if (!q) return locations;
 
-  return OFFLINE_LOCATIONS.filter((entry) => {
+  return locations.filter((entry) => {
     const haystack = [
       entry.name,
       entry.area,
@@ -268,11 +491,14 @@ export function searchOfflineLocations(query: string): OfflineLocationEntry[] {
  * Resolve offline coordinates from free-text address fields (`pincode`, `street`, `city`).
  * Used both for custom address entry and backward-compatible resolution of legacy saved addresses.
  */
-export function resolveOfflineCoordinates(params: {
-  street?: string;
-  city?: string;
-  pincode?: string;
-}): {
+export function resolveOfflineCoordinates(
+  params: {
+    street?: string;
+    city?: string;
+    pincode?: string;
+  },
+  store?: StoreAnchor | null
+): {
   lat: number;
   lng: number;
   matchedEntry: OfflineLocationEntry;
@@ -281,12 +507,77 @@ export function resolveOfflineCoordinates(params: {
   const street = (params.street || '').trim().toLowerCase();
   const city = (params.city || '').trim().toLowerCase();
   const pincode = (params.pincode || '').trim();
+  const locations = getLocationsForStore(store);
 
-  // 1. Most specific: check if street text mentions a known locality or alias
+  // 1. Exact 6-digit pincode match takes priority when known, refined by street/city within that pincode
+  if (/^\d{6}$/.test(pincode)) {
+    const pinMatches = locations.filter((entry) => entry.pincode === pincode);
+    if (pinMatches.length > 0) {
+      if (street) {
+        const streetInPin = pinMatches.find((entry) => matchesLocalityInStreet(street, entry));
+        if (streetInPin) {
+          return {
+            lat: streetInPin.lat,
+            lng: streetInPin.lng,
+            matchedEntry: streetInPin,
+            matchType: 'area',
+          };
+        }
+
+        // Handle borderline Krishnagiri sub-localities where pincode 635001/635002 overlaps (e.g. Kattiganapalli - 635002)
+        if (pincode.startsWith('63500')) {
+          const nearbySubLocality = locations.find(
+            (entry) =>
+              entry.pincode.startsWith('63500') &&
+              entry.id !== 'krishnagiri-635001' &&
+              matchesLocalityInStreet(street, entry)
+          );
+          if (nearbySubLocality) {
+            return {
+              lat: nearbySubLocality.lat,
+              lng: nearbySubLocality.lng,
+              matchedEntry: nearbySubLocality,
+              matchType: 'area',
+            };
+          }
+        }
+      }
+
+      if (city) {
+        const cityInPin = pinMatches.find((entry) => {
+          const baseName = entry.name.split('(')[0].trim().toLowerCase();
+          return (
+            baseName === city ||
+            baseName.startsWith(`${city} `) ||
+            (entry.aliases || []).some((a) => a.toLowerCase() === city)
+          );
+        });
+        if (cityInPin) {
+          return {
+            lat: cityInPin.lat,
+            lng: cityInPin.lng,
+            matchedEntry: cityInPin,
+            matchType: 'pincode',
+          };
+        }
+      }
+
+      return {
+        lat: pinMatches[0].lat,
+        lng: pinMatches[0].lng,
+        matchedEntry: pinMatches[0],
+        matchType: 'pincode',
+      };
+    }
+  }
+
+  // 2. Locality / alias match in street text (skipping road names like "Hosur Main Road" or bare district "Krishnagiri")
   if (street) {
-    const areaMatch = OFFLINE_LOCATIONS.find((entry) => {
-      const tokens = [entry.name.split('(')[0].trim().toLowerCase(), ...(entry.aliases || [])];
-      return tokens.some((token) => token.length >= 4 && street.includes(token.toLowerCase()));
+    const areaMatch = locations.find((entry) => {
+      if (entry.id === 'krishnagiri-635001') {
+        return street.includes('krishnagiri town') || street.includes('krishnagiri new bus stand');
+      }
+      return matchesLocalityInStreet(street, entry);
     });
     if (areaMatch) {
       return {
@@ -298,47 +589,26 @@ export function resolveOfflineCoordinates(params: {
     }
   }
 
-  // 2. Match exact 6-digit pincode
-  if (/^\d{6}$/.test(pincode)) {
-    const pinMatch = OFFLINE_LOCATIONS.find((entry) => entry.pincode === pincode);
-    if (pinMatch) {
-      return {
-        lat: pinMatch.lat,
-        lng: pinMatch.lng,
-        matchedEntry: pinMatch,
-        matchType: 'pincode',
-      };
-    }
-  }
-
-  // 3. Fallback: prefer exact town/city entry before sub-localities with matching city field
-  const combined = `${city} ${street}`.trim();
-  if (combined) {
-    const cityMatch =
-      (city
-        ? OFFLINE_LOCATIONS.find((entry) => {
-            const baseName = entry.name.split('(')[0].trim().toLowerCase();
-            return baseName === city || baseName.startsWith(`${city} `);
-          }) ||
-          OFFLINE_LOCATIONS.find((entry) =>
-            (entry.aliases || []).some((a) => a.toLowerCase() === city)
-          )
-        : undefined) ||
-      OFFLINE_LOCATIONS.find((entry) => {
-        const entryCity = entry.city.toLowerCase();
-        return (
-          (city && entryCity === city) ||
-          combined.includes(entry.name.split('(')[0].trim().toLowerCase()) ||
-          (city && entry.name.toLowerCase().includes(city))
+  // 3. Fallback: match explicit town names in city (avoid snapping district name "Krishnagiri" to Krishnagiri Town 27 km away)
+  if (city) {
+    const isGenericDistrict = city === 'krishnagiri' && pincode !== '635001';
+    if (!isGenericDistrict) {
+      const cityMatch =
+        locations.find((entry) => {
+          const baseName = entry.name.split('(')[0].trim().toLowerCase();
+          return baseName === city || baseName.startsWith(`${city} `);
+        }) ||
+        locations.find((entry) =>
+          (entry.aliases || []).some((a) => a.toLowerCase() === city)
         );
-      });
-    if (cityMatch) {
-      return {
-        lat: cityMatch.lat,
-        lng: cityMatch.lng,
-        matchedEntry: cityMatch,
-        matchType: 'city',
-      };
+      if (cityMatch) {
+        return {
+          lat: cityMatch.lat,
+          lng: cityMatch.lng,
+          matchedEntry: cityMatch,
+          matchType: 'city',
+        };
+      }
     }
   }
 
@@ -350,12 +620,14 @@ export function resolveOfflineCoordinates(params: {
  */
 export function findNearestOfflineLocation(
   lat: number,
-  lng: number
+  lng: number,
+  store?: StoreAnchor | null
 ): { entry: OfflineLocationEntry; distanceKm: number } {
-  let bestEntry = OFFLINE_LOCATIONS[0];
+  const locations = getLocationsForStore(store);
+  let bestEntry = locations[0];
   let bestDistance = Infinity;
 
-  for (const entry of OFFLINE_LOCATIONS) {
+  for (const entry of locations) {
     const dist = haversineDistanceKm(lat, lng, entry.lat, entry.lng);
     if (dist < bestDistance) {
       bestDistance = dist;

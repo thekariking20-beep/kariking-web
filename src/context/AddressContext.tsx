@@ -15,7 +15,7 @@ import {
   mergeSystemSettings,
 } from '../lib/storeProfile';
 import { evaluateStoresWithinRadius } from '../lib/geo';
-import { resolveOfflineCoordinates } from '../config/locationDataset';
+import { resolveOfflineCoordinates, StoreAnchor } from '../config/locationDataset';
 
 // ─── localStorage cache keys ───────────────────────────────────────────────
 const CACHE_KEY_ADDRESSES = 'kk_addresses_cache';
@@ -41,9 +41,12 @@ function setCachedAddresses(addresses: UserAddress[]) {
 }
 
 /** Clear user-specific saved addresses cache on logout */
-function clearAddressCache() {
+function clearAddressCache(clearPointing = false) {
   localStorage.removeItem(CACHE_KEY_ADDRESSES);
   localStorage.removeItem(CACHE_KEY_SELECTED);
+  if (clearPointing) {
+    localStorage.removeItem(CACHE_KEY_POINTING);
+  }
 }
 
 function getCachedPointingLocation(): PointingLocation | null {
@@ -77,21 +80,34 @@ function getCachedRawSettings(): Partial<SystemSettings> | null {
 
 /**
  * Resolve coordinates for any UserAddress:
- * 1) Use stored lat/lng if available
- * 2) Otherwise attempt offline pincode/area/city match
+ * 1) Trust explicit GPS / Radar pin coordinates
+ * 2) Re-resolve preset/legacy addresses with current store-aware offline rules
+ * 3) Fall back to stored lat/lng if unmatched (unless it was a false Krishnagiri district match)
  */
 export function resolveAddressCoordinates(
-  addr: Partial<UserAddress> | null | undefined
+  addr: Partial<UserAddress> | null | undefined,
+  store?: StoreAnchor | null
 ): { lat: number; lng: number; matchedBy: string } | null {
   if (!addr) return null;
-  if (typeof addr.lat === 'number' && Number.isFinite(addr.lat) && typeof addr.lng === 'number' && Number.isFinite(addr.lng)) {
-    return { lat: addr.lat, lng: addr.lng, matchedBy: addr.locationSource || 'saved' };
+
+  const hasStoredCoords =
+    typeof addr.lat === 'number' &&
+    Number.isFinite(addr.lat) &&
+    typeof addr.lng === 'number' &&
+    Number.isFinite(addr.lng);
+
+  if (hasStoredCoords && (addr.locationSource === 'gps' || addr.locationSource === 'pin')) {
+    return { lat: addr.lat!, lng: addr.lng!, matchedBy: addr.locationSource };
   }
-  const resolved = resolveOfflineCoordinates({
-    street: addr.street,
-    city: addr.city,
-    pincode: addr.pincode,
-  });
+
+  const resolved = resolveOfflineCoordinates(
+    {
+      street: addr.street,
+      city: addr.city,
+      pincode: addr.pincode,
+    },
+    store
+  );
   if (resolved) {
     return {
       lat: resolved.lat,
@@ -99,6 +115,22 @@ export function resolveAddressCoordinates(
       matchedBy: resolved.matchType,
     };
   }
+
+  if (hasStoredCoords) {
+    // Discard stale coordinates from legacy district/wrong-store fallback bugs
+    const isStaleKrishnagiriFallback =
+      Math.abs(addr.lat! - 12.5186) < 0.001 &&
+      Math.abs(addr.lng! - 78.2137) < 0.001 &&
+      (addr.pincode || '').trim() !== '635001';
+    const isStaleSoolagiriFallback =
+      Math.abs(addr.lat! - 12.6695) < 0.0005 &&
+      Math.abs(addr.lng! - 78.0215) < 0.0005 &&
+      (addr.pincode || '').trim() !== '635119';
+    if (!isStaleKrishnagiriFallback && !isStaleSoolagiriFallback) {
+      return { lat: addr.lat!, lng: addr.lng!, matchedBy: addr.locationSource || 'saved' };
+    }
+  }
+
   return null;
 }
 
@@ -155,7 +187,8 @@ interface AddressContextType {
 const AddressContext = createContext<AddressContextType | undefined>(undefined);
 
 export function AddressProvider({ children }: { children: React.ReactNode }) {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
+  const wasAuthenticatedRef = React.useRef(false);
 
   // Initialize from cache for instant display (no loading flash)
   const [addresses, setAddresses] = useState<UserAddress[]>(() => getCachedAddresses());
@@ -179,6 +212,11 @@ export function AddressProvider({ children }: { children: React.ReactNode }) {
           try {
             localStorage.setItem(CACHE_KEY_SETTINGS, JSON.stringify(data));
           } catch { /* ignore */ }
+        } else {
+          setRawSystemSettings(null);
+          try {
+            localStorage.removeItem(CACHE_KEY_SETTINGS);
+          } catch { /* ignore */ }
         }
       },
       (err) => {
@@ -191,12 +229,21 @@ export function AddressProvider({ children }: { children: React.ReactNode }) {
 
   // ─── Real-time listener on users/{uid}/addresses ──────────────────────────
   useEffect(() => {
+    if (authLoading) return;
+
     if (!user || user.uid.startsWith('demo-')) {
+      const didLogout = wasAuthenticatedRef.current;
+      wasAuthenticatedRef.current = false;
       setAddresses([]);
-      clearAddressCache();
+      clearAddressCache(didLogout);
+      if (didLogout) {
+        setPointingLocationState(null);
+      }
       setLoading(false);
       return;
     }
+
+    wasAuthenticatedRef.current = true;
 
     const q = query(collection(db, `users/${user.uid}/addresses`));
     const unsub = onSnapshot(
@@ -242,9 +289,23 @@ export function AddressProvider({ children }: { children: React.ReactNode }) {
 
   // ─── Derived: effective pointing center ───────────────────────────────────
   const activeCenter = useMemo<PointingLocation | null>(() => {
-    if (pointingLocation) return pointingLocation;
+    if (pointingLocation) {
+      if (pointingLocation.source === 'saved_address' && selectedAddress) {
+        const refreshed = resolveAddressCoordinates(selectedAddress, storeLocation);
+        if (refreshed) {
+          return {
+            ...pointingLocation,
+            lat: refreshed.lat,
+            lng: refreshed.lng,
+            matchedBy: refreshed.matchedBy,
+          };
+        }
+        return null;
+      }
+      return pointingLocation;
+    }
     if (selectedAddress) {
-      const coords = resolveAddressCoordinates(selectedAddress);
+      const coords = resolveAddressCoordinates(selectedAddress, storeLocation);
       if (coords) {
         return {
           label: selectedAddress.street || (selectedAddress.fullAddress || '').split(',')[0].trim() || selectedAddress.name || 'Saved Location',
@@ -259,7 +320,7 @@ export function AddressProvider({ children }: { children: React.ReactNode }) {
       }
     }
     return null;
-  }, [pointingLocation, selectedAddress]);
+  }, [pointingLocation, selectedAddress, storeLocation]);
 
   // ─── Haversine store evaluation ───────────────────────────────────────────
   const evaluatedStores = useMemo<StoreWithDistance[]>(() => {
@@ -311,7 +372,7 @@ export function AddressProvider({ children }: { children: React.ReactNode }) {
   const setDefaultAddress = useCallback(async (address: UserAddress) => {
     if (!user || user.uid.startsWith('demo-')) return;
 
-    const coords = resolveAddressCoordinates(address);
+    const coords = resolveAddressCoordinates(address, storeLocation);
     try {
       const userUpdates: Record<string, any> = {
         selectedAddressId: address.id,
@@ -336,12 +397,14 @@ export function AddressProvider({ children }: { children: React.ReactNode }) {
           matchedBy: coords.matchedBy,
           updatedAt: new Date().toISOString(),
         });
+      } else {
+        clearPointingLocation();
       }
     } catch (err) {
       console.error('Failed to set default address:', err);
       throw err;
     }
-  }, [user, setPointingLocation]);
+  }, [user, storeLocation, setPointingLocation, clearPointingLocation]);
 
   // ─── Save address ─────────────────────────────────────────────────────────
   const saveAddress = useCallback(async (address: Omit<UserAddress, 'createdAt'> & { createdAt?: string }) => {
@@ -349,7 +412,7 @@ export function AddressProvider({ children }: { children: React.ReactNode }) {
 
     const refId = address.id || Date.now().toString();
     const isFirst = addresses.length === 0;
-    const coords = resolveAddressCoordinates(address);
+    const coords = resolveAddressCoordinates(address, storeLocation);
 
     const newAddress: UserAddress = {
       ...address,
@@ -396,13 +459,15 @@ export function AddressProvider({ children }: { children: React.ReactNode }) {
           matchedBy: coords.matchedBy,
           updatedAt: new Date().toISOString(),
         });
+      } else {
+        clearPointingLocation();
       }
     } catch (err) {
       console.error('Failed to save address:', err);
       setAddresses((prev) => prev.filter((a) => a.id !== refId));
       throw err;
     }
-  }, [user, addresses, setPointingLocation]);
+  }, [user, addresses, storeLocation, setPointingLocation, clearPointingLocation]);
 
   // ─── Delete address ───────────────────────────────────────────────────────
   const deleteAddress = useCallback(async (id: string) => {

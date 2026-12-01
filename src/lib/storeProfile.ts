@@ -4,6 +4,7 @@ import { STORE_CONFIG } from '../config/storeConfig';
 import { StoreLocation, SystemSettings } from '../types';
 
 export const LEGACY_PLACEHOLDER_ADDRESS = '123 Market Road, City Center';
+export const LEGACY_SOOLAGIRI_ADDRESS = 'Chinnabatakanapalli, Soolagiri TK, Krishnagiri, Tamil Nadu - 635119';
 export const LEGACY_PLACEHOLDER_PHONE = '+91 90000 00000';
 export const LEGACY_PLACEHOLDER_EMAIL = 'admin@kariking.in';
 
@@ -48,9 +49,23 @@ export function hasLegacyPlaceholderBusiness(raw?: Partial<SystemSettings> | nul
   const email = typeof raw.business.contactEmail === 'string' ? raw.business.contactEmail.trim() : '';
   return (
     addr === LEGACY_PLACEHOLDER_ADDRESS ||
+    addr === LEGACY_SOOLAGIRI_ADDRESS ||
     phone === LEGACY_PLACEHOLDER_PHONE ||
     email === LEGACY_PLACEHOLDER_EMAIL
   );
+}
+
+function toFiniteNumber(value: unknown): number | null {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : null;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
 }
 
 /**
@@ -70,18 +85,52 @@ export function mergeSystemSettings(raw?: Partial<SystemSettings> | null): Syste
   const rawEmail = typeof b?.contactEmail === 'string' ? b.contactEmail.trim() : '';
   const rawHours = typeof b?.openingHours === 'string' ? b.openingHours.trim() : '';
 
-  const validLat = typeof b?.storeLat === 'number' && Number.isFinite(b.storeLat) && b.storeLat !== 0
-    ? b.storeLat
-    : STORE_CONFIG.lat;
-  const validLng = typeof b?.storeLng === 'number' && Number.isFinite(b.storeLng) && b.storeLng !== 0
-    ? b.storeLng
-    : STORE_CONFIG.lng;
+  const parsedLat = toFiniteNumber(b?.storeLat);
+  const parsedLng = toFiniteNumber(b?.storeLng);
+  const addrLower = rawAddress.toLowerCase();
+  const isUntouchedLegacySoolagiriDoc =
+    rawAddress === LEGACY_SOOLAGIRI_ADDRESS &&
+    (parsedLat === null || (Math.abs(parsedLat - 12.6695) < 0.0005 && Math.abs((parsedLng ?? 0) - 78.0215) < 0.0005));
+  const isLegacySoolagiriFallback =
+    parsedLat !== null &&
+    parsedLng !== null &&
+    Math.abs(parsedLat - 12.6695) < 0.0005 &&
+    Math.abs(parsedLng - 78.0215) < 0.0005 &&
+    !addrLower.includes('chinnabatakanapalli') &&
+    !addrLower.includes('635119');
+
+  const validLat =
+    !isLegacySoolagiriFallback &&
+    !isUntouchedLegacySoolagiriDoc &&
+    parsedLat !== null &&
+    parsedLat !== 0 &&
+    parsedLat >= -90 &&
+    parsedLat <= 90
+      ? parsedLat
+      : STORE_CONFIG.lat;
+  const validLng =
+    !isLegacySoolagiriFallback &&
+    !isUntouchedLegacySoolagiriDoc &&
+    parsedLng !== null &&
+    parsedLng !== 0 &&
+    parsedLng >= -180 &&
+    parsedLng <= 180
+      ? parsedLng
+      : STORE_CONFIG.lng;
+
+  const parsedMinOrder = toFiniteNumber(o?.minOrderAmount);
+  const parsedDeliveryFee = toFiniteNumber(o?.deliveryFee);
+  const parsedFreeThreshold = toFiniteNumber(o?.freeDeliveryThreshold);
+  const parsedRadius = toFiniteNumber(d?.maxRadiusKm);
 
   return {
     business: {
-      storeName: rawName || DEFAULT_SYSTEM_SETTINGS.business.storeName,
+      storeName:
+        !rawName || (rawName === 'Kari King' && (!rawAddress || rawAddress === LEGACY_PLACEHOLDER_ADDRESS || isUntouchedLegacySoolagiriDoc))
+          ? DEFAULT_SYSTEM_SETTINGS.business.storeName
+          : rawName,
       storeAddress:
-        !rawAddress || rawAddress === LEGACY_PLACEHOLDER_ADDRESS
+        !rawAddress || rawAddress === LEGACY_PLACEHOLDER_ADDRESS || isUntouchedLegacySoolagiriDoc
           ? DEFAULT_SYSTEM_SETTINGS.business.storeAddress
           : rawAddress,
       contactNumber:
@@ -99,23 +148,23 @@ export function mergeSystemSettings(raw?: Partial<SystemSettings> | null): Syste
     },
     orders: {
       minOrderAmount:
-        typeof o?.minOrderAmount === 'number' && Number.isFinite(o.minOrderAmount)
-          ? Math.max(0, o.minOrderAmount)
+        parsedMinOrder !== null
+          ? Math.max(0, parsedMinOrder)
           : DEFAULT_SYSTEM_SETTINGS.orders.minOrderAmount,
       deliveryFee:
-        typeof o?.deliveryFee === 'number' && Number.isFinite(o.deliveryFee)
-          ? Math.max(0, o.deliveryFee)
+        parsedDeliveryFee !== null
+          ? Math.max(0, parsedDeliveryFee)
           : DEFAULT_SYSTEM_SETTINGS.orders.deliveryFee,
       freeDeliveryThreshold:
-        typeof o?.freeDeliveryThreshold === 'number' && Number.isFinite(o.freeDeliveryThreshold)
-          ? Math.max(0, o.freeDeliveryThreshold)
+        parsedFreeThreshold !== null
+          ? Math.max(0, parsedFreeThreshold)
           : DEFAULT_SYSTEM_SETTINGS.orders.freeDeliveryThreshold,
     },
     delivery: {
       enabled: typeof d?.enabled === 'boolean' ? d.enabled : DEFAULT_SYSTEM_SETTINGS.delivery.enabled,
       maxRadiusKm:
-        typeof d?.maxRadiusKm === 'number' && Number.isFinite(d.maxRadiusKm) && d.maxRadiusKm > 0
-          ? d.maxRadiusKm
+        parsedRadius !== null && parsedRadius > 0
+          ? Math.max(0.5, parsedRadius)
           : DEFAULT_SYSTEM_SETTINGS.delivery.maxRadiusKm,
       autoAssign:
         typeof d?.autoAssign === 'boolean' ? d.autoAssign : DEFAULT_SYSTEM_SETTINGS.delivery.autoAssign,
@@ -151,11 +200,26 @@ export function buildPrimaryStoreLocation(
   settings: SystemSettings,
   rawDoc?: Partial<SystemSettings> | null
 ): StoreLocation {
+  const rawLat = toFiniteNumber(rawDoc?.business?.storeLat);
+  const rawLng = toFiniteNumber(rawDoc?.business?.storeLng);
+  const rawAddr = typeof rawDoc?.business?.storeAddress === 'string' ? rawDoc.business.storeAddress.trim().toLowerCase() : '';
+  const isUntouchedLegacySoolagiriDoc =
+    rawAddr === LEGACY_SOOLAGIRI_ADDRESS.toLowerCase() &&
+    (rawLat === null || (Math.abs(rawLat - 12.6695) < 0.0005 && Math.abs((rawLng ?? 0) - 78.0215) < 0.0005));
+  const isLegacySoolagiriFallback =
+    rawLat !== null &&
+    rawLng !== null &&
+    Math.abs(rawLat - 12.6695) < 0.0005 &&
+    Math.abs(rawLng - 78.0215) < 0.0005 &&
+    !rawAddr.includes('chinnabatakanapalli') &&
+    !rawAddr.includes('635119');
   const hasConfiguredCoordinates =
-    typeof rawDoc?.business?.storeLat === 'number' &&
-    Number.isFinite(rawDoc.business.storeLat) &&
-    typeof rawDoc?.business?.storeLng === 'number' &&
-    Number.isFinite(rawDoc.business.storeLng);
+    !isLegacySoolagiriFallback &&
+    !isUntouchedLegacySoolagiriDoc &&
+    rawLat !== null &&
+    rawLat !== 0 &&
+    rawLng !== null &&
+    rawLng !== 0;
 
   return {
     id: STORE_CONFIG.id,

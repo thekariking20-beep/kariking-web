@@ -106,7 +106,10 @@ export default function Cart() {
   const canPayFullyWithCoins = false; // We enforce minimum payable > 1, so full payment with coins alone is not possible
 
   // Delivery Address Coordinates & Distance (Non-blocking warning if beyond store maxRadiusKm)
-  const deliveryCoords = useMemo(() => resolveAddressCoordinates(selectedAddress), [selectedAddress]);
+  const deliveryCoords = useMemo(
+    () => resolveAddressCoordinates(selectedAddress, storeLocation),
+    [selectedAddress, storeLocation]
+  );
   const deliveryDistanceKm = useMemo(() => {
     if (!deliveryCoords) return null;
     return haversineDistanceKm(deliveryCoords.lat, deliveryCoords.lng, storeLocation.lat, storeLocation.lng);

@@ -34,7 +34,7 @@ export function haversineDistanceKm(
   const a =
     Math.sin(dLat / 2) * Math.sin(dLat / 2) +
     Math.cos(rLat1) * Math.cos(rLat2) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
 
   return EARTH_RADIUS_KM * c;
 }
@@ -87,11 +87,12 @@ export function evaluateStoresWithinRadius(
     .filter((store) => store.isActive)
     .map((store) => {
       const distanceKm = haversineDistanceKm(centerLat, centerLng, store.lat, store.lng);
+      const storeRadius = Math.max(0.5, Number.isFinite(store.maxRadiusKm) ? store.maxRadiusKm : safeRadius);
       return {
         ...store,
         distanceKm,
         inSelectedRadius: distanceKm <= safeRadius,
-        inStoreMaxRadius: distanceKm <= store.maxRadiusKm,
+        inStoreMaxRadius: distanceKm <= storeRadius,
         bearing: getCompassDirection(store.lat, store.lng, centerLat, centerLng),
       };
     })
